@@ -598,6 +598,8 @@
     <script>
         // ------------------ GLOBAL STATE ------------------ //
         const APP_CONFIG_KEY = 'sams_gym_app_config_v3';
+        const CLOUD_URL =
+"https://script.google.com/macros/s/AKfycbxjLJdttZjpg-U7DlJvkpanzRYK8pT3xdcRZY7vltgOFPTJnXmQGJh-ZQL9lB0XywvnpA/exec";
         const APP_MEMBERS_KEY = 'sams_gym_members_v3';
 
         let appConfig = {
@@ -1055,6 +1057,20 @@
                     last_reminded: null
                 };
                 members.unshift(newMember);
+                fetch(CLOUD_URL,{
+    method:"POST",
+    headers:{
+        "Content-Type":"application/json"
+    },
+    body:JSON.stringify(newMember)
+})
+.then(r=>r.text())
+.then(data=>{
+    console.log("Saved To Google Sheet",data);
+})
+.catch(err=>{
+    console.error(err);
+});
             }
 
             saveMembersData();
