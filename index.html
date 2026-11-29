@@ -20,6 +20,9 @@
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <!-- QRCode.js CDN (Client-side Gate QR Generator) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -165,11 +168,15 @@
                     </p>
 
                     <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
-                        <button onclick="openOwnerPinModal()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-neon-dark via-emerald-500 to-neon hover:from-emerald-500 hover:to-neon text-black font-display font-bold text-sm tracking-wide shadow-neon-glow transition transform active:scale-95 flex items-center gap-2">
-                            <i data-lucide="shield-check" class="w-4 h-4"></i>
-                            <span>OWNER DASHBOARD ACCESS</span>
+                        <button onclick="openQrCheckinModal()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-neon-dark via-emerald-500 to-neon hover:from-emerald-500 hover:to-neon text-black font-display font-bold text-sm tracking-wide shadow-neon-glow transition transform active:scale-95 flex items-center gap-2">
+                            <i data-lucide="qr-code" class="w-4 h-4"></i>
+                            <span>MEMBER GATE CHECK-IN</span>
                         </button>
-                        <a href="#plans-overview" class="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-display font-semibold text-sm border border-slate-800 transition">
+                        <button onclick="openOwnerPinModal()" class="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-display font-semibold text-sm border border-slate-700 transition flex items-center gap-2">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-neon"></i>
+                            <span>OWNER DASHBOARD</span>
+                        </button>
+                        <a href="#plans-overview" class="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-300 font-display font-semibold text-sm border border-slate-800 transition">
                             View Gym Plans
                         </a>
                     </div>
@@ -263,6 +270,11 @@
                             <span>Daily Hisaab</span>
                         </button>
 
+                        <button onclick="openGateQrModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs border border-slate-800 transition flex items-center gap-1.5" title="Gate Check-In QR">
+                            <i data-lucide="qr-code" class="w-4 h-4 text-emerald-400"></i>
+                            <span>Gate QR</span>
+                        </button>
+
                         <button onclick="syncMembersFromCloud(true)" id="btn-sync-cloud" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 transition" title="Sync from Google Sheets">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                         </button>
@@ -327,6 +339,30 @@
                         </div>
                         <div id="kpi-expiring-soon" class="font-display font-black text-2xl text-amber-400">0</div>
                         <p class="text-[10px] text-slate-500">Need renewal message</p>
+                    </div>
+                </div>
+
+                <!-- Today's Gate Attendance (Live) -->
+                <div class="glass-panel rounded-3xl p-5 border-emerald-500/30 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-display font-bold text-base text-white flex items-center gap-2">
+                                <i data-lucide="scan-line" class="w-4 h-4 text-neon"></i>
+                                Today's Gate Attendance (QR Check-In)
+                            </h3>
+                            <p class="text-xs text-slate-400">Members who scanned the gate QR today. Auto-checks out when the gym closes.</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="att-live-count-badge" class="bg-emerald-500/10 text-emerald-400 font-bold text-xs px-2.5 py-1 rounded-full border border-emerald-500/20">0 In Gym</span>
+                            <button onclick="manualCloseCheckoutAll()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 border border-amber-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+                                <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+                                <span>Close Gym & Check Out All</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="attendance-today-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-60 overflow-y-auto">
+                        <!-- Rendered dynamically -->
                     </div>
                 </div>
 
@@ -612,6 +648,71 @@
         </div>
     </div>
 
+    <!-- MODAL 7: PUBLIC GATE QR CHECK-IN MODAL -->
+    <div id="modal-qr-checkin" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel border border-neon/40 rounded-3xl max-w-sm w-full p-7 text-center space-y-5 shadow-2xl">
+            <div class="w-16 h-16 rounded-2xl bg-neon/10 border border-neon/30 text-neon flex items-center justify-center mx-auto shadow-neon-glow">
+                <i data-lucide="qr-code" class="w-8 h-8"></i>
+            </div>
+
+            <div>
+                <h3 class="font-display font-black text-2xl text-white">GATE CHECK-IN</h3>
+                <p class="text-xs text-slate-400 mt-1">Enter your registered name to mark today's attendance</p>
+            </div>
+
+            <form onsubmit="event.preventDefault(); submitQrCheckin();" class="space-y-3 text-left">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Your Full Name *</label>
+                    <input type="text" id="qr-checkin-name" required autocomplete="name" placeholder="e.g. Rahul Sharma" class="w-full bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 text-sm text-white focus:outline-none focus:border-neon">
+                </div>
+
+                <div id="qr-checkin-result" class="hidden rounded-2xl p-3.5 text-xs font-semibold border"></div>
+
+                <button type="submit" id="btn-qr-checkin-submit" class="w-full py-3.5 rounded-2xl bg-neon hover:bg-neon-lime text-black font-display font-bold text-sm tracking-wide shadow-neon-sm transition disabled:opacity-50">
+                    CHECK IN NOW
+                </button>
+            </form>
+
+            <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-900">
+                <span>Auto check-out at gym close</span>
+                <button type="button" onclick="closeModal('modal-qr-checkin')" class="text-slate-400 hover:text-white">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 8: OWNER GATE QR POSTER MODAL -->
+    <div id="modal-gate-qr" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel border border-emerald-500/30 rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+                <h3 class="font-display font-bold text-base text-white">Gym Gate Check-In QR</h3>
+                <button onclick="closeModal('modal-gate-qr')" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-400">Print and paste this QR code at the gym entrance. Members scan it to check in.</p>
+
+            <div id="gate-qr-poster" class="bg-white rounded-2xl p-5 inline-flex flex-col items-center gap-2 mx-auto shadow-lg">
+                <div class="font-display font-black text-sm text-slate-950 tracking-wider">SAM'S GYM — GATE CHECK-IN</div>
+                <div id="gate-qr-canvas-box" class="p-1"></div>
+                <div class="text-[10px] font-bold text-slate-600">Scan → Type Name → Check In</div>
+            </div>
+
+            <div class="text-[10px] text-slate-500 font-mono break-all" id="gate-qr-url-label"></div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="downloadGateQrPng()" class="py-2.5 rounded-xl bg-neon hover:bg-neon-lime text-black font-bold text-xs transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>Download PNG</span>
+                </button>
+                <button onclick="printGateQrPoster()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Print Poster</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ============================================================================ -->
     <!-- APPLICATION ENGINE & LOGIC                                                  -->
     <!-- ============================================================================ -->
@@ -622,6 +723,7 @@
         const AUTO_LOCK_MS = 15 * 60 * 1000; // 15 minutes inactivity auto-lock
 
         let members = [];
+        let todayAttendance = [];
         let isOwnerUnlocked = false;
         let sessionToken = null;
         let activeRegisterFilter = 'all';
@@ -639,6 +741,12 @@
             lucide.createIcons();
             showIntroPage();
             restoreSessionIfValid();
+
+            // Auto-open Gate Check-In if scanned from QR (?checkin=1 or #checkin)
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('checkin') === '1' || window.location.hash === '#checkin') {
+                openQrCheckinModal();
+            }
         });
 
         // ------------------ LIGHTWEIGHT 3D GYM EQUIPMENT SCENE ------------------ //
@@ -795,6 +903,7 @@
             try {
                 const res = await apiRequest({ action: 'list' });
                 members = Array.isArray(res.members) ? res.members : [];
+                todayAttendance = Array.isArray(res.attendance) ? res.attendance : [];
                 renderDashboard();
                 if (showNotification) showToast('Synced latest data from Google Sheets');
             } catch (err) {
@@ -849,6 +958,7 @@
                 sessionToken = res.token;
                 sessionStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
                 members = Array.isArray(res.members) ? res.members : [];
+                todayAttendance = Array.isArray(res.attendance) ? res.attendance : [];
                 isOwnerUnlocked = true;
                 resetInactivityTimer();
 
@@ -875,6 +985,7 @@
             try {
                 const res = await apiRequest({ action: 'list' });
                 members = Array.isArray(res.members) ? res.members : [];
+                todayAttendance = Array.isArray(res.attendance) ? res.attendance : [];
                 isOwnerUnlocked = true;
                 resetInactivityTimer();
                 document.getElementById('nav-owner-btn-text').textContent = 'Dashboard';
@@ -883,6 +994,7 @@
                 sessionStorage.removeItem(SESSION_TOKEN_KEY);
                 isOwnerUnlocked = false;
                 members = [];
+                todayAttendance = [];
             }
         }
 
@@ -890,14 +1002,17 @@
             isOwnerUnlocked = false;
             sessionToken = null;
             members = [];
+            todayAttendance = [];
             sessionStorage.removeItem(SESSION_TOKEN_KEY);
             if (inactivityTimer) clearTimeout(inactivityTimer);
 
             document.getElementById('nav-owner-btn-text').textContent = 'Owner Login';
             const regContainer = document.getElementById('member-register-container');
             const waGrid = document.getElementById('wa-reminder-queue-grid');
+            const attGrid = document.getElementById('attendance-today-grid');
             if (regContainer) regContainer.innerHTML = '';
             if (waGrid) waGrid.innerHTML = '';
+            if (attGrid) attGrid.innerHTML = '';
 
             showIntroPage();
             if (showMsg) showToast('Dashboard locked securely.');
@@ -947,9 +1062,178 @@
             document.getElementById('kpi-active-members').textContent = activeCount;
             document.getElementById('kpi-expiring-soon').textContent = expiringSoonCount;
 
+            renderAttendanceToday();
             renderWhatsAppQueue();
             renderMemberRegister();
             lucide.createIcons();
+        }
+
+        // ------------------ QR GATE CHECK-IN & ATTENDANCE ------------------ //
+        function openQrCheckinModal() {
+            document.getElementById('qr-checkin-name').value = '';
+            const resBox = document.getElementById('qr-checkin-result');
+            resBox.className = 'hidden rounded-2xl p-3.5 text-xs font-semibold border';
+            resBox.innerHTML = '';
+            document.getElementById('modal-qr-checkin').classList.remove('hidden');
+            setTimeout(() => document.getElementById('qr-checkin-name').focus(), 50);
+        }
+
+        async function submitQrCheckin() {
+            const nameInput = document.getElementById('qr-checkin-name');
+            const resBox = document.getElementById('qr-checkin-result');
+            const btn = document.getElementById('btn-qr-checkin-submit');
+            const nameVal = nameInput.value.trim();
+
+            if (nameVal.length < 2) {
+                resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-rose-500/10 border-rose-500/30 text-rose-300';
+                resBox.textContent = 'Please enter your full name.';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'CHECKING IN...';
+            resBox.classList.add('hidden');
+
+            try {
+                const response = await fetch(CLOUD_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'qr_checkin', name: nameVal })
+                });
+                const data = await response.json();
+
+                if (!data || !data.ok) {
+                    resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-rose-500/10 border-rose-500/30 text-rose-300';
+                    resBox.textContent = (data && data.error) || 'Could not check in. Please ask reception.';
+                    return;
+                }
+
+                const safeName = escapeHtml(data.memberName);
+                const safeTime = escapeHtml(data.checkInTime);
+                if (data.isExpired) {
+                    resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-amber-500/10 border-amber-500/30 text-amber-300';
+                    resBox.innerHTML = `Welcome <strong>${safeName}</strong>! Checked in at <strong>${safeTime}</strong>.<br><span class="text-[11px] opacity-90">⚠️ Note: Your membership expired on ${escapeHtml(formatDateDisplay(data.expiryDate))}. Please renew at reception.</span>`;
+                } else if (data.alreadyCheckedIn) {
+                    resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-emerald-500/10 border-emerald-500/30 text-emerald-300';
+                    resBox.innerHTML = `Welcome back <strong>${safeName}</strong>! You are already checked in today since <strong>${safeTime}</strong>. ✓`;
+                } else {
+                    resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-emerald-500/10 border-emerald-500/30 text-emerald-300';
+                    resBox.innerHTML = `Welcome <strong>${safeName}</strong>! Checked in at <strong>${safeTime}</strong>. Have a great workout! 💪`;
+                }
+                nameInput.value = '';
+            } catch (err) {
+                resBox.className = 'rounded-2xl p-3.5 text-xs font-semibold border bg-rose-500/10 border-rose-500/30 text-rose-300';
+                resBox.textContent = 'Network error. Please try again.';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'CHECK IN NOW';
+            }
+        }
+
+        function renderAttendanceToday() {
+            const grid = document.getElementById('attendance-today-grid');
+            const badge = document.getElementById('att-live-count-badge');
+            if (!grid || !badge) return;
+
+            const activeInGym = todayAttendance.filter(a => a.status === 'Checked In').length;
+            badge.textContent = `${activeInGym} In Gym`;
+
+            if (todayAttendance.length === 0) {
+                grid.innerHTML = `<div class="col-span-full p-5 text-center text-xs text-slate-500">No gate QR check-ins recorded today yet.</div>`;
+                return;
+            }
+
+            grid.innerHTML = todayAttendance.map(a => {
+                const isIn = a.status === 'Checked In';
+                return `
+                    <div class="bg-slate-950 p-3 rounded-2xl border ${isIn ? 'border-emerald-500/30' : 'border-slate-800'} flex items-center justify-between gap-2">
+                        <div class="space-y-0.5 min-w-0">
+                            <div class="font-bold text-white text-xs truncate">${escapeHtml(a.member_name)}</div>
+                            <div class="text-[10px] text-slate-400">
+                                In: <strong class="text-slate-200">${escapeHtml(a.check_in_time)}</strong>
+                                ${a.check_out_time ? ` • Out: <strong class="text-slate-200">${escapeHtml(a.check_out_time)}</strong>` : ''}
+                            </div>
+                        </div>
+                        <span class="shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full border ${isIn ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-slate-900 text-slate-400 border-slate-700'}">
+                            ${escapeHtml(a.status)}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function manualCloseCheckoutAll() {
+            try {
+                const res = await apiRequest({ action: 'auto_checkout_all' });
+                todayAttendance = Array.isArray(res.attendance) ? res.attendance : [];
+                renderAttendanceToday();
+                showToast(`Checked out ${res.checkedOutCount || 0} member(s) for closing.`);
+            } catch (err) {
+                showToast(err.message || 'Failed to check out members.');
+            }
+        }
+
+        function getGateCheckinUrl() {
+            const base = window.location.href.split('?')[0].split('#')[0];
+            return `${base}?checkin=1`;
+        }
+
+        function openGateQrModal() {
+            const url = getGateCheckinUrl();
+            const box = document.getElementById('gate-qr-canvas-box');
+            box.innerHTML = '';
+            document.getElementById('gate-qr-url-label').textContent = url;
+
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(box, {
+                    text: url,
+                    width: 190,
+                    height: 190,
+                    colorDark: '#07080c',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                box.innerHTML = '<div class="text-xs text-rose-500 p-4">QR generator loading failed. Check internet.</div>';
+            }
+
+            document.getElementById('modal-gate-qr').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function downloadGateQrPng() {
+            const canvas = document.querySelector('#gate-qr-canvas-box canvas');
+            const img = document.querySelector('#gate-qr-canvas-box img');
+            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+            if (!dataUrl) {
+                showToast('QR image not ready.');
+                return;
+            }
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = 'sams-gym-gate-checkin-qr.png';
+            a.click();
+            showToast('Gate QR downloaded!');
+        }
+
+        function printGateQrPoster() {
+            const canvas = document.querySelector('#gate-qr-canvas-box canvas');
+            const img = document.querySelector('#gate-qr-canvas-box img');
+            const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+            const w = window.open('', '_blank', 'width=480,height=620');
+            if (!w) return;
+            w.document.write(`
+                <html><head><title>SAM'S GYM Gate QR</title></head>
+                <body style="font-family:sans-serif;text-align:center;padding:40px;">
+                    <h1 style="margin-bottom:6px;">SAM'S GYM</h1>
+                    <p style="color:#475569;margin-top:0;margin-bottom:24px;">GATE ATTENDANCE CHECK-IN</p>
+                    <img src="${dataUrl}" style="width:260px;height:260px;border:8px solid #0f172a;border-radius:16px;padding:12px;" />
+                    <p style="margin-top:20px;font-weight:bold;">1. Scan QR &nbsp; 2. Type Your Name &nbsp; 3. Tap Check In</p>
+                </body></html>
+            `);
+            w.document.close();
+            w.focus();
+            setTimeout(() => w.print(), 300);
         }
 
         // ------------------ PRIORITY WHATSAPP EXPIRY QUEUE ------------------ //
