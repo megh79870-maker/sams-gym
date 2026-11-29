@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
     <title>SAM'S GYM — Management & Fee Ledger</title>
     
     <!-- Tailwind CSS CDN -->
@@ -15,9 +16,6 @@
     
     <!-- Three.js (3D WebGL Core) CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    
-    <!-- Supabase JS v2 CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -246,14 +244,15 @@
                 <!-- Top Command Quick Bar -->
                 <div class="glass-panel rounded-3xl p-4 md:p-6 border-emerald-500/30 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
                     <div class="space-y-1">
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <h2 class="font-display font-bold text-xl text-white">OWNER COMMAND CENTER</h2>
                             <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Private Ledger</span>
+                            <span id="cloud-sync-badge" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-900 text-slate-300 border border-slate-800">Google Sheets Connected</span>
                         </div>
-                        <p class="text-xs text-slate-400">Track collections, send WhatsApp reminders, and manage gym billing.</p>
+                        <p class="text-xs text-slate-400">Track collections, send WhatsApp reminders, and sync live across all devices.</p>
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <button onclick="openAddMemberModal()" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-neon hover:bg-neon-lime text-black font-display font-bold text-xs tracking-wide shadow-neon-sm transition flex items-center justify-center gap-2">
                             <i data-lucide="user-plus" class="w-4 h-4"></i>
                             <span>+ Add Member</span>
@@ -264,8 +263,16 @@
                             <span>Daily Hisaab</span>
                         </button>
 
-                        <button onclick="openSettingsModal()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition" title="Settings & Cloud">
+                        <button onclick="syncMembersFromCloud(true)" id="btn-sync-cloud" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-slate-800 transition" title="Sync from Google Sheets">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+
+                        <button onclick="openSettingsModal()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition" title="Settings & Security">
                             <i data-lucide="settings" class="w-4 h-4"></i>
+                        </button>
+
+                        <button onclick="lockOwnerDashboard(true)" class="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition" title="Lock Dashboard">
+                            <i data-lucide="log-out" class="w-4 h-4"></i>
                         </button>
                     </div>
                 </div>
@@ -382,20 +389,21 @@
             
             <div>
                 <h3 class="font-display font-black text-2xl text-white">OWNER SECURITY PIN</h3>
-                <p class="text-xs text-slate-400 mt-1">Enter your 4-digit PIN to access private ledger</p>
+                <p class="text-xs text-slate-400 mt-1">Enter your 4–8 digit PIN to access private ledger</p>
             </div>
 
-            <div class="space-y-3">
-                <input type="password" id="input-owner-pin" maxlength="4" placeholder="••••" class="w-full bg-slate-950 border border-slate-800 rounded-2xl py-3.5 text-center text-3xl text-neon font-mono tracking-widest focus:outline-none focus:border-neon">
+            <form onsubmit="event.preventDefault(); verifyOwnerPin();" class="space-y-3">
+                <input type="password" id="input-owner-pin" maxlength="8" inputmode="numeric" autocomplete="off" placeholder="••••••" class="w-full bg-slate-950 border border-slate-800 rounded-2xl py-3.5 text-center text-3xl text-neon font-mono tracking-widest focus:outline-none focus:border-neon">
+                <p id="pin-error-msg" class="hidden text-xs text-rose-400 font-semibold"></p>
                 
-                <button onclick="verifyOwnerPin()" class="w-full py-3.5 rounded-2xl bg-neon hover:bg-neon-lime text-black font-display font-bold text-sm tracking-wide shadow-neon-sm transition">
+                <button type="submit" id="btn-unlock-submit" class="w-full py-3.5 rounded-2xl bg-neon hover:bg-neon-lime text-black font-display font-bold text-sm tracking-wide shadow-neon-sm transition disabled:opacity-50">
                     UNLOCK DASHBOARD
                 </button>
-            </div>
+            </form>
 
             <div class="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-900">
-                <span>Default Security PIN: <strong class="text-neon font-mono">2026</strong></span>
-                <button onclick="closeModal('modal-pin-lock')" class="text-slate-400 hover:text-white">Cancel</button>
+                <span class="flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i> Server-Verified Auth</span>
+                <button type="button" onclick="closeModal('modal-pin-lock')" class="text-slate-400 hover:text-white">Cancel</button>
             </div>
         </div>
     </div>
@@ -531,45 +539,57 @@
         </div>
     </div>
 
-    <!-- MODAL 5: SETTINGS & CLOUD DB CONFIG MODAL -->
+    <!-- MODAL 5: SETTINGS & SECURITY MODAL -->
     <div id="modal-settings" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
         <div class="glass-panel border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto text-xs">
             <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                <h3 class="font-display font-bold text-lg text-white">Settings & Cloud Setup</h3>
+                <h3 class="font-display font-bold text-lg text-white">Security & Google Sheets Sync</h3>
                 <button onclick="closeModal('modal-settings')" class="text-slate-400 hover:text-white">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
 
             <!-- PIN Change Section -->
-            <div class="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+            <form onsubmit="event.preventDefault(); saveNewOwnerPin();" class="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
                 <h4 class="font-bold text-white text-sm">Change Owner Security PIN</h4>
+                <p class="text-slate-400 text-[11px]">Updates the PIN on Google Sheets server so it applies across all your devices immediately.</p>
                 <div>
-                    <label class="block text-slate-400 mb-1">New 4-Digit Security PIN</label>
-                    <div class="flex items-center gap-2">
-                        <input type="password" id="setting-new-pin" maxlength="4" placeholder="2026" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-neon font-mono text-center tracking-widest focus:outline-none focus:border-neon">
-                        <button onclick="saveNewOwnerPin()" class="px-4 py-2 rounded-xl bg-neon text-black font-bold">Update PIN</button>
+                    <label class="block text-slate-400 mb-1">Current PIN</label>
+                    <input type="password" id="setting-current-pin" maxlength="8" inputmode="numeric" autocomplete="off" required placeholder="Current PIN" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono text-center tracking-widest focus:outline-none focus:border-neon">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-slate-400 mb-1">New PIN (4–8 digits)</label>
+                        <input type="password" id="setting-new-pin" maxlength="8" inputmode="numeric" autocomplete="off" required placeholder="New PIN" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-neon font-mono text-center tracking-widest focus:outline-none focus:border-neon">
+                    </div>
+                    <div>
+                        <label class="block text-slate-400 mb-1">Confirm New PIN</label>
+                        <input type="password" id="setting-confirm-pin" maxlength="8" inputmode="numeric" autocomplete="off" required placeholder="Confirm" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-neon font-mono text-center tracking-widest focus:outline-none focus:border-neon">
                     </div>
                 </div>
-            </div>
+                <button type="submit" id="btn-update-pin" class="w-full py-2.5 rounded-xl bg-neon hover:bg-neon-lime text-black font-bold transition disabled:opacity-50">
+                    Update PIN Across All Devices
+                </button>
+            </form>
 
-            <!-- Supabase Cloud DB Config -->
+            <!-- Google Sheets Sync & Backup -->
             <div class="space-y-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
-                <h4 class="font-bold text-white text-sm">Supabase Cloud Database (Optional)</h4>
-                <p class="text-slate-400 text-[11px]">Connect your free Supabase project to persist data across multiple phones.</p>
+                <h4 class="font-bold text-white text-sm">Cloud Sync & Data Backup</h4>
+                <p class="text-slate-400 text-[11px]">All member additions, edits, renewals, dues, and deletions sync directly to your Google Sheet.</p>
 
-                <div>
-                    <label class="block text-slate-400 mb-1">Supabase Project URL</label>
-                    <input type="text" id="setting-supa-url" placeholder="https://xyz.supabase.co" class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-neon">
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="syncMembersFromCloud(true)" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Sync Now</span>
+                    </button>
+                    <button type="button" onclick="exportMembersCsv()" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold transition flex items-center justify-center gap-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Export CSV</span>
+                    </button>
                 </div>
 
-                <div>
-                    <label class="block text-slate-400 mb-1">Supabase Anon Key</label>
-                    <input type="text" id="setting-supa-key" placeholder="eyJhbGci..." class="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white font-mono focus:outline-none focus:border-neon">
-                </div>
-
-                <button onclick="saveSupabaseSettings()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold transition">
-                    Save Cloud Settings
+                <button type="button" onclick="closeModal('modal-settings'); lockOwnerDashboard(true);" class="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold transition">
+                    Lock Dashboard Now
                 </button>
             </div>
         </div>
@@ -597,21 +617,17 @@
     <!-- ============================================================================ -->
     <script>
         // ------------------ GLOBAL STATE ------------------ //
-        const APP_CONFIG_KEY = 'sams_gym_app_config_v3';
-        const CLOUD_URL =
-"https://script.google.com/macros/s/AKfycbxjLJdttZjpg-U7DlJvkpanzRYK8pT3xdcRZY7vltgOFPTJnXmQGJh-ZQL9lB0XywvnpA/exec";
-        const APP_MEMBERS_KEY = 'sams_gym_members_v3';
-
-        let appConfig = {
-            ownerPin: '2026',
-            supabaseUrl: '',
-            supabaseKey: ''
-        };
+        const CLOUD_URL = "https://script.google.com/macros/s/AKfycbz4tp5XbCTmNcqPNiMIxhmsMoJnrEpyHXsJavxf3fMZvZQNmcqwKucJbLSPa7YZnXNJ_A/exec";
+        const SESSION_TOKEN_KEY = 'sams_gym_session_token_v1';
+        const AUTO_LOCK_MS = 15 * 60 * 1000; // 15 minutes inactivity auto-lock
 
         let members = [];
         let isOwnerUnlocked = false;
+        let sessionToken = null;
         let activeRegisterFilter = 'all';
         let memberToDeleteId = null;
+        let isSyncing = false;
+        let inactivityTimer = null;
 
         // Three.js Handles
         let threeScene, threeCamera, threeRenderer, dumbbellGroup, powerRackGroup;
@@ -619,11 +635,10 @@
         // ------------------ INITIALIZATION ------------------ //
         window.addEventListener('DOMContentLoaded', () => {
             init3DGymScene();
-            loadAppConfig();
-            loadMembersData();
-            
+            setupAutoLockListeners();
             lucide.createIcons();
             showIntroPage();
+            restoreSessionIfValid();
         });
 
         // ------------------ LIGHTWEIGHT 3D GYM EQUIPMENT SCENE ------------------ //
@@ -728,73 +743,182 @@
             animate();
         }
 
-        // ------------------ DATA STORAGE & SEEDING ------------------ //
-        function loadAppConfig() {
-            const saved = localStorage.getItem(APP_CONFIG_KEY);
-            if (saved) {
-                try { appConfig = { ...appConfig, ...JSON.parse(saved) }; } catch(e){}
+        // ------------------ GOOGLE SHEETS SECURE API CLIENT ------------------ //
+        function setSyncBadge(state, label) {
+            const badge = document.getElementById('cloud-sync-badge');
+            if (!badge) return;
+            const styles = {
+                syncing: 'text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30',
+                synced: 'text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30',
+                error: 'text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/30'
+            };
+            badge.className = styles[state] || styles.synced;
+            badge.textContent = label;
+        }
+
+        async function apiRequest(payload) {
+            setSyncBadge('syncing', 'Syncing Sheets...');
+            const body = { ...payload };
+            if (body.action !== 'login' && sessionToken) {
+                body.token = sessionToken;
             }
-            document.getElementById('setting-supa-url').value = appConfig.supabaseUrl || '';
-            document.getElementById('setting-supa-key').value = appConfig.supabaseKey || '';
+
+            const response = await fetch(CLOUD_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            });
+
+            if (!response.ok) {
+                setSyncBadge('error', 'Network Error');
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+            if (!data || !data.ok) {
+                if (data && data.code === 'UNAUTHORIZED') {
+                    lockOwnerDashboard(false);
+                    showToast(data.error || 'Session expired. Please unlock again.');
+                }
+                setSyncBadge('error', 'Sync Issue');
+                throw new Error((data && data.error) || 'Request failed');
+            }
+
+            const nowTime = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            setSyncBadge('synced', `Synced • ${nowTime}`);
+            return data;
         }
 
-        function saveAppConfig() {
-            localStorage.setItem(APP_CONFIG_KEY, JSON.stringify(appConfig));
-        }
-
-        function loadMembersData() {
-            const stored = localStorage.getItem(APP_MEMBERS_KEY);
-            if (stored) {
-                members = JSON.parse(stored);
-            } else {
-                // Indian Gym Realistic Sample Data
-                const todayStr = getTodayISO();
-                members = [
-                    { id: 'm1', name: 'Rohan Sharma', phone: '9876543210', plan: 'Monthly (1M)', start_date: offsetDaysISO(todayStr, -25), expiry_date: offsetDaysISO(todayStr, 5), amount_paid: 1500, due_amount: 0, last_reminded: null },
-                    { id: 'm2', name: 'Ananya Verma', phone: '9812345678', plan: 'Quarterly (3M)', start_date: offsetDaysISO(todayStr, -60), expiry_date: offsetDaysISO(todayStr, 30), amount_paid: 4000, due_amount: 0, last_reminded: null },
-                    { id: 'm3', name: 'Vikram Patel', phone: '9765432109', plan: 'Monthly (1M)', start_date: offsetDaysISO(todayStr, -28), expiry_date: offsetDaysISO(todayStr, 2), amount_paid: 1000, due_amount: 500, last_reminded: null },
-                    { id: 'm4', name: 'Kabir Singh', phone: '9988776655', plan: 'Monthly (1M)', start_date: offsetDaysISO(todayStr, -40), expiry_date: offsetDaysISO(todayStr, -10), amount_paid: 1500, due_amount: 0, last_reminded: null },
-                    { id: 'm5', name: 'Priya Nair', phone: '9123456789', plan: 'Half-Yearly (6M)', start_date: offsetDaysISO(todayStr, -10), expiry_date: offsetDaysISO(todayStr, 170), amount_paid: 7000, due_amount: 500, last_reminded: null }
-                ];
-                saveMembersData();
+        async function syncMembersFromCloud(showNotification = false) {
+            if (!isOwnerUnlocked || !sessionToken || isSyncing) return;
+            isSyncing = true;
+            try {
+                const res = await apiRequest({ action: 'list' });
+                members = Array.isArray(res.members) ? res.members : [];
+                renderDashboard();
+                if (showNotification) showToast('Synced latest data from Google Sheets');
+            } catch (err) {
+                console.error(err);
+                if (showNotification) showToast(err.message || 'Failed to sync with Google Sheets');
+            } finally {
+                isSyncing = false;
             }
         }
 
-        function saveMembersData() {
-            localStorage.setItem(APP_MEMBERS_KEY, JSON.stringify(members));
-            renderDashboard();
-        }
-
-        // ------------------ ROUTING & PIN SECURITY ------------------ //
+        // ------------------ ROUTING, SESSION & PIN SECURITY ------------------ //
         function showIntroPage() {
             document.getElementById('intro-view').classList.remove('hidden');
             document.getElementById('owner-dashboard-view').classList.add('hidden');
         }
 
         function openOwnerPinModal() {
-            if (isOwnerUnlocked) {
+            if (isOwnerUnlocked && sessionToken) {
                 document.getElementById('intro-view').classList.add('hidden');
                 document.getElementById('owner-dashboard-view').classList.remove('hidden');
-                renderDashboard();
+                syncMembersFromCloud(false);
                 return;
             }
             document.getElementById('input-owner-pin').value = '';
+            const errEl = document.getElementById('pin-error-msg');
+            errEl.textContent = '';
+            errEl.classList.add('hidden');
             document.getElementById('modal-pin-lock').classList.remove('hidden');
+            setTimeout(() => document.getElementById('input-owner-pin').focus(), 50);
         }
 
-        function verifyOwnerPin() {
-            const entered = document.getElementById('input-owner-pin').value.trim();
-            if (entered === appConfig.ownerPin) {
+        async function verifyOwnerPin() {
+            const pinInput = document.getElementById('input-owner-pin');
+            const errEl = document.getElementById('pin-error-msg');
+            const btn = document.getElementById('btn-unlock-submit');
+            const entered = pinInput.value.trim();
+
+            if (!/^\d{4,8}$/.test(entered)) {
+                errEl.textContent = 'Enter a valid 4–8 digit numeric PIN.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'VERIFYING...';
+            errEl.classList.add('hidden');
+
+            try {
+                const pinHash = await sha256Hex(entered);
+                const res = await apiRequest({ action: 'login', pinHash });
+
+                sessionToken = res.token;
+                sessionStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+                members = Array.isArray(res.members) ? res.members : [];
                 isOwnerUnlocked = true;
+                resetInactivityTimer();
+
                 closeModal('modal-pin-lock');
                 document.getElementById('nav-owner-btn-text').textContent = 'Dashboard';
                 document.getElementById('intro-view').classList.add('hidden');
                 document.getElementById('owner-dashboard-view').classList.remove('hidden');
                 renderDashboard();
-                showToast("Owner Ledger Unlocked!");
-            } else {
-                showToast("Incorrect Security PIN!");
+                showToast('Owner Ledger Unlocked!');
+            } catch (err) {
+                errEl.textContent = err.message || 'Verification failed.';
+                errEl.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'UNLOCK DASHBOARD';
+                pinInput.value = '';
             }
+        }
+
+        async function restoreSessionIfValid() {
+            const savedToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+            if (!savedToken) return;
+            sessionToken = savedToken;
+            try {
+                const res = await apiRequest({ action: 'list' });
+                members = Array.isArray(res.members) ? res.members : [];
+                isOwnerUnlocked = true;
+                resetInactivityTimer();
+                document.getElementById('nav-owner-btn-text').textContent = 'Dashboard';
+            } catch (err) {
+                sessionToken = null;
+                sessionStorage.removeItem(SESSION_TOKEN_KEY);
+                isOwnerUnlocked = false;
+                members = [];
+            }
+        }
+
+        function lockOwnerDashboard(showMsg = true) {
+            isOwnerUnlocked = false;
+            sessionToken = null;
+            members = [];
+            sessionStorage.removeItem(SESSION_TOKEN_KEY);
+            if (inactivityTimer) clearTimeout(inactivityTimer);
+
+            document.getElementById('nav-owner-btn-text').textContent = 'Owner Login';
+            const regContainer = document.getElementById('member-register-container');
+            const waGrid = document.getElementById('wa-reminder-queue-grid');
+            if (regContainer) regContainer.innerHTML = '';
+            if (waGrid) waGrid.innerHTML = '';
+
+            showIntroPage();
+            if (showMsg) showToast('Dashboard locked securely.');
+        }
+
+        function setupAutoLockListeners() {
+            ['click', 'keydown', 'mousemove', 'touchstart'].forEach(evt => {
+                window.addEventListener(evt, () => {
+                    if (isOwnerUnlocked) resetInactivityTimer();
+                }, { passive: true });
+            });
+        }
+
+        function resetInactivityTimer() {
+            if (inactivityTimer) clearTimeout(inactivityTimer);
+            inactivityTimer = setTimeout(() => {
+                if (isOwnerUnlocked) {
+                    lockOwnerDashboard(false);
+                    showToast('Auto-locked after 15 mins of inactivity.');
+                }
+            }, AUTO_LOCK_MS);
         }
 
         // ------------------ DASHBOARD TELEMETRY & RENDER ------------------ //
@@ -848,28 +972,29 @@
                 const diff = getDaysDiff(m.expiry_date, todayStr);
                 const isOverdue = diff < 0;
                 const isRemindedToday = m.last_reminded === todayStr;
+                const safePhone = sanitizePhone(m.phone);
 
                 let msgText = `Namaste ${m.name} ji! 🙏\n\nSAM'S GYM ki taraf se reminder: Aapki gym membership ${formatDateDisplay(m.expiry_date)} ko ${isOverdue ? 'expire ho chuki hai' : 'expire hone wali hai'}.`;
-                if (m.due_amount > 0) {
-                    msgText += `\nPending Fee Balance: ₹${m.due_amount}.`;
+                if (Number(m.due_amount) > 0) {
+                    msgText += `\nPending Fee Balance: ₹${Number(m.due_amount)}.`;
                 }
                 msgText += `\n\nKripya samay par renewal karwa kar workout continue rakhein! 💪`;
 
-                const waUrl = `https://wa.me/91${m.phone}?text=${encodeURIComponent(msgText)}`;
+                const waUrl = `https://wa.me/91${safePhone}?text=${encodeURIComponent(msgText)}`;
 
                 return `
                     <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex items-center justify-between gap-3">
                         <div class="space-y-0.5">
-                            <div class="font-bold text-white text-xs">${m.name}</div>
-                            <div class="text-[11px] text-slate-400">📞 +91 ${m.phone}</div>
+                            <div class="font-bold text-white text-xs">${escapeHtml(m.name)}</div>
+                            <div class="text-[11px] text-slate-400">📞 +91 ${escapeHtml(safePhone)}</div>
                             <div class="text-[10px] font-semibold ${isOverdue ? 'text-rose-400' : 'text-amber-400'}">
-                                Expiry: ${formatDateDisplay(m.expiry_date)} (${isOverdue ? 'EXPIRED' : diff + 'd left'})
-                                ${m.due_amount > 0 ? `• Due: ₹${m.due_amount}` : ''}
+                                Expiry: ${escapeHtml(formatDateDisplay(m.expiry_date))} (${isOverdue ? 'EXPIRED' : diff + 'd left'})
+                                ${Number(m.due_amount) > 0 ? `• Due: ₹${Number(m.due_amount).toLocaleString('en-IN')}` : ''}
                             </div>
                         </div>
 
                         <div class="flex flex-col items-end gap-1">
-                            <a href="${waUrl}" onclick="markRemindedToday('${m.id}')" target="_blank" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1 shadow-md">
+                            <a href="${waUrl}" onclick="markRemindedToday('${escapeHtml(m.id)}')" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1 shadow-md">
                                 <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
                                 <span>Send</span>
                             </a>
@@ -880,11 +1005,20 @@
             }).join('');
         }
 
-        function markRemindedToday(memId) {
+        async function markRemindedToday(memId) {
+            const todayStr = getTodayISO();
             const m = members.find(item => item.id === memId);
-            if (m) {
-                m.last_reminded = getTodayISO();
-                saveMembersData();
+            if (!m) return;
+            m.last_reminded = todayStr;
+            renderDashboard();
+            try {
+                const res = await apiRequest({ action: 'mark_reminded', id: memId, date: todayStr });
+                if (Array.isArray(res.members)) {
+                    members = res.members;
+                    renderDashboard();
+                }
+            } catch (err) {
+                console.error(err);
             }
         }
 
@@ -895,7 +1029,7 @@
             const todayStr = getTodayISO();
 
             let filtered = members.filter(m => {
-                const matchSearch = m.name.toLowerCase().includes(searchVal) || m.phone.includes(searchVal);
+                const matchSearch = String(m.name || '').toLowerCase().includes(searchVal) || String(m.phone || '').includes(searchVal);
                 if (!matchSearch) return false;
 
                 const diff = getDaysDiff(m.expiry_date, todayStr);
@@ -913,6 +1047,8 @@
             container.innerHTML = filtered.map(m => {
                 const diff = getDaysDiff(m.expiry_date, todayStr);
                 const isExpired = diff < 0;
+                const safeId = escapeHtml(m.id);
+                const safePhone = escapeHtml(sanitizePhone(m.phone));
 
                 let badge = '';
                 if (isExpired) {
@@ -926,37 +1062,37 @@
                 return `
                     <div class="glass-panel rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 border-slate-800 hover:border-slate-700 transition">
                         <div class="space-y-1">
-                            <div class="flex items-center gap-2">
-                                <h4 class="font-bold text-white text-sm">${m.name}</h4>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h4 class="font-bold text-white text-sm">${escapeHtml(m.name)}</h4>
                                 ${badge}
-                                ${m.due_amount > 0 ? `<span class="bg-rose-500/10 text-rose-400 text-[10px] font-bold px-2 py-0.5 rounded-md border border-rose-500/20">Due: ₹${m.due_amount}</span>` : ''}
+                                ${Number(m.due_amount) > 0 ? `<span class="bg-rose-500/10 text-rose-400 text-[10px] font-bold px-2 py-0.5 rounded-md border border-rose-500/20">Due: ₹${Number(m.due_amount).toLocaleString('en-IN')}</span>` : ''}
                             </div>
 
                             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                                <span>📞 +91 ${m.phone}</span>
-                                <span>Plan: <strong class="text-slate-200">${m.plan}</strong></span>
-                                <span>Paid: <strong class="text-emerald-400">₹${m.amount_paid}</strong></span>
-                                <span>Expires: <strong class="text-white">${formatDateDisplay(m.expiry_date)}</strong></span>
+                                <span>📞 +91 ${safePhone}</span>
+                                <span>Plan: <strong class="text-slate-200">${escapeHtml(m.plan)}</strong></span>
+                                <span>Paid: <strong class="text-emerald-400">₹${Number(m.amount_paid || 0).toLocaleString('en-IN')}</strong></span>
+                                <span>Expires: <strong class="text-white">${escapeHtml(formatDateDisplay(m.expiry_date))}</strong></span>
                             </div>
                         </div>
 
                         <div class="flex items-center gap-2 w-full md:w-auto justify-end pt-2 md:pt-0 border-t md:border-t-0 border-slate-800">
-                            ${m.due_amount > 0 ? `
-                                <button onclick="clearMemberDue('${m.id}')" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
+                            ${Number(m.due_amount) > 0 ? `
+                                <button onclick="clearMemberDue('${safeId}')" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
                                     Clear Due
                                 </button>
                             ` : ''}
 
-                            <button onclick="openRenewModal('${m.id}')" class="px-3 py-1.5 rounded-xl bg-neon/10 hover:bg-neon/20 text-neon border border-neon/30 text-xs font-bold transition flex items-center gap-1">
+                            <button onclick="openRenewModal('${safeId}')" class="px-3 py-1.5 rounded-xl bg-neon/10 hover:bg-neon/20 text-neon border border-neon/30 text-xs font-bold transition flex items-center gap-1">
                                 <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
                                 <span>Renew</span>
                             </button>
 
-                            <button onclick="openEditMemberModal('${m.id}')" class="p-2 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl transition" title="Edit">
+                            <button onclick="openEditMemberModal('${safeId}')" class="p-2 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-xl transition" title="Edit">
                                 <i data-lucide="edit-2" class="w-4 h-4"></i>
                             </button>
 
-                            <button onclick="confirmDeleteMember('${m.id}')" class="p-2 bg-slate-900 hover:bg-rose-950 text-rose-400 rounded-xl transition" title="Delete">
+                            <button onclick="confirmDeleteMember('${safeId}')" class="p-2 bg-slate-900 hover:bg-rose-950 text-rose-400 rounded-xl transition" title="Delete">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
                         </div>
@@ -1016,15 +1152,20 @@
             document.getElementById('mem-expiry-preview').textContent = formatDateDisplay(exp);
         }
 
-        function handleSaveMember(e) {
+        async function handleSaveMember(e) {
             e.preventDefault();
             const editId = document.getElementById('mem-edit-id').value;
             const name = document.getElementById('mem-name').value.trim();
-            const phone = document.getElementById('mem-phone').value.trim();
+            const phone = sanitizePhone(document.getElementById('mem-phone').value);
             const plan = document.getElementById('mem-plan').value;
             const startDate = document.getElementById('mem-start-date').value;
             const paid = Number(document.getElementById('mem-amount-paid').value || 0);
             const due = Number(document.getElementById('mem-due-amount').value || 0);
+
+            if (!/^\d{10}$/.test(phone)) {
+                showToast("Please enter a valid 10-digit phone number.");
+                return;
+            }
 
             let months = 1;
             if (plan.includes('3M')) months = 3;
@@ -1032,50 +1173,36 @@
             else if (plan.includes('12M')) months = 12;
 
             const expiryDate = addMonthsSafe(startDate, months);
-
-            if (editId) {
-                const m = members.find(item => item.id === editId);
-                if (m) {
-                    m.name = name;
-                    m.phone = phone;
-                    m.plan = plan;
-                    m.start_date = startDate;
-                    m.expiry_date = expiryDate;
-                    m.amount_paid = paid;
-                    m.due_amount = due;
-                }
-            } else {
-                const newMember = {
-                    id: 'm_' + Date.now(),
-                    name,
-                    phone,
-                    plan,
-                    start_date: startDate,
-                    expiry_date: expiryDate,
-                    amount_paid: paid,
-                    due_amount: due,
-                    last_reminded: null
-                };
-                members.unshift(newMember);
-                fetch(CLOUD_URL,{
-    method:"POST",
-    headers:{
-        "Content-Type":"application/json"
-    },
-    body:JSON.stringify(newMember)
-})
-.then(r=>r.text())
-.then(data=>{
-    console.log("Saved To Google Sheet",data);
-})
-.catch(err=>{
-    console.error(err);
-});
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Saving...';
             }
 
-            saveMembersData();
-            closeModal('modal-member-form');
-            showToast(`Saved member ${name}`);
+            try {
+                const payload = editId
+                    ? {
+                        action: 'update',
+                        member: { id: editId, name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due }
+                    }
+                    : {
+                        action: 'add',
+                        member: { name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due }
+                    };
+
+                const res = await apiRequest(payload);
+                members = Array.isArray(res.members) ? res.members : members;
+                renderDashboard();
+                closeModal('modal-member-form');
+                showToast(`Saved ${name} to Google Sheets`);
+            } catch (err) {
+                showToast(err.message || 'Failed to save member to Google Sheets');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Save Member';
+                }
+            }
         }
 
         // ------------------ RENEWAL & DUE CLEARING ------------------ //
@@ -1090,7 +1217,7 @@
             document.getElementById('modal-renew-mem').classList.remove('hidden');
         }
 
-        function handleExecuteRenewal(e) {
+        async function handleExecuteRenewal(e) {
             e.preventDefault();
             const memId = document.getElementById('renew-mem-id').value;
             const months = Number(document.getElementById('renew-plan-months').value);
@@ -1103,21 +1230,43 @@
             const baseDate = m.expiry_date > todayStr ? m.expiry_date : todayStr;
             const newExpiry = addMonthsSafe(baseDate, months);
 
-            m.expiry_date = newExpiry;
-            m.amount_paid = Number(m.amount_paid || 0) + feePaid;
-            
-            saveMembersData();
-            closeModal('modal-renew-mem');
-            showToast(`Renewed ${m.name} until ${formatDateDisplay(newExpiry)}`);
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Updating...';
+            }
+
+            try {
+                const res = await apiRequest({
+                    action: 'renew',
+                    id: memId,
+                    expiry_date: newExpiry,
+                    fee_paid: feePaid
+                });
+                members = Array.isArray(res.members) ? res.members : members;
+                renderDashboard();
+                closeModal('modal-renew-mem');
+                showToast(`Renewed ${m.name} until ${formatDateDisplay(newExpiry)}`);
+            } catch (err) {
+                showToast(err.message || 'Failed to renew membership');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Log Renewal';
+                }
+            }
         }
 
-        function clearMemberDue(memId) {
+        async function clearMemberDue(memId) {
             const m = members.find(item => item.id === memId);
-            if (m) {
-                m.amount_paid = Number(m.amount_paid || 0) + Number(m.due_amount || 0);
-                m.due_amount = 0;
-                saveMembersData();
+            if (!m) return;
+            try {
+                const res = await apiRequest({ action: 'clear_due', id: memId });
+                members = Array.isArray(res.members) ? res.members : members;
+                renderDashboard();
                 showToast(`Cleared dues for ${m.name}`);
+            } catch (err) {
+                showToast(err.message || 'Failed to clear due');
             }
         }
 
@@ -1130,12 +1279,18 @@
             document.getElementById('modal-confirm-delete').classList.remove('hidden');
         }
 
-        function executeDeleteMember() {
-            if (memberToDeleteId) {
-                members = members.filter(m => m.id !== memberToDeleteId);
-                saveMembersData();
+        async function executeDeleteMember() {
+            if (!memberToDeleteId) return;
+            const targetId = memberToDeleteId;
+            try {
+                const res = await apiRequest({ action: 'delete', id: targetId });
+                members = Array.isArray(res.members) ? res.members : members.filter(m => m.id !== targetId);
+                memberToDeleteId = null;
+                renderDashboard();
                 closeModal('modal-confirm-delete');
-                showToast("Member record deleted");
+                showToast("Member deleted from Google Sheets");
+            } catch (err) {
+                showToast(err.message || 'Failed to delete member');
             }
         }
 
@@ -1150,7 +1305,7 @@
 
             const reportHtml = `
                 <div class="font-bold text-neon text-sm">📊 SAM'S GYM — EOD HISAAB REPORT</div>
-                <div class="text-slate-400">Date: ${formatDateDisplay(todayStr)}</div>
+                <div class="text-slate-400">Date: ${escapeHtml(formatDateDisplay(todayStr))}</div>
                 <div class="border-b border-slate-800 my-2"></div>
                 <div>• Total Active Members: <strong class="text-white">${activeCount}</strong></div>
                 <div>• Joined / Renewed Today: <strong class="text-white">${todayJoined.length} members</strong></div>
@@ -1187,34 +1342,155 @@
             const text = `📊 *SAM'S GYM - DAILY HISAAB REPORT*\n📅 Date: ${formatDateDisplay(todayStr)}\n\n• Active Members: ${activeCount}\n• Joined/Renewed Today: ${todayJoined.length}\n• Today's Collection: ₹${todayRev.toLocaleString('en-IN')}\n• Pending Dues: ₹${totalDues.toLocaleString('en-IN')}`;
 
             const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
-            window.open(waUrl, '_blank');
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
         }
 
-        // ------------------ SETTINGS & CLOUD ------------------ //
+        // ------------------ SETTINGS, PIN CHANGE & CSV BACKUP ------------------ //
         function openSettingsModal() {
+            document.getElementById('setting-current-pin').value = '';
             document.getElementById('setting-new-pin').value = '';
+            document.getElementById('setting-confirm-pin').value = '';
             document.getElementById('modal-settings').classList.remove('hidden');
         }
 
-        function saveNewOwnerPin() {
+        async function saveNewOwnerPin() {
+            const currentPin = document.getElementById('setting-current-pin').value.trim();
             const newPin = document.getElementById('setting-new-pin').value.trim();
-            if (newPin.length === 4) {
-                appConfig.ownerPin = newPin;
-                saveAppConfig();
-                showToast("Security PIN updated!");
-            } else {
-                showToast("PIN must be 4 digits");
+            const confirmPin = document.getElementById('setting-confirm-pin').value.trim();
+            const btn = document.getElementById('btn-update-pin');
+
+            if (!/^\d{4,8}$/.test(newPin)) {
+                showToast("New PIN must be 4 to 8 digits.");
+                return;
+            }
+            if (newPin !== confirmPin) {
+                showToast("New PIN and Confirm PIN do not match.");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Updating...';
+            try {
+                const currentPinHash = await sha256Hex(currentPin);
+                const newPinHash = await sha256Hex(newPin);
+                const res = await apiRequest({
+                    action: 'change_pin',
+                    currentPinHash,
+                    newPinHash
+                });
+                if (res.token) {
+                    sessionToken = res.token;
+                    sessionStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+                }
+                closeModal('modal-settings');
+                showToast("Security PIN updated across all devices!");
+            } catch (err) {
+                showToast(err.message || "Failed to update PIN.");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Update PIN Across All Devices';
             }
         }
 
-        function saveSupabaseSettings() {
-            appConfig.supabaseUrl = document.getElementById('setting-supa-url').value.trim();
-            appConfig.supabaseKey = document.getElementById('setting-supa-key').value.trim();
-            saveAppConfig();
-            showToast("Saved Supabase Cloud settings!");
+        function exportMembersCsv() {
+            if (!members.length) {
+                showToast("No members to export.");
+                return;
+            }
+            const headers = ['ID', 'Name', 'Phone', 'Plan', 'Start Date', 'Expiry Date', 'Amount Paid', 'Due Amount', 'Last Reminded'];
+            const safeCell = (val) => {
+                let s = String(val ?? '');
+                if (/^[=+\-@]/.test(s)) s = "'" + s; // Prevent Excel/Sheets formula injection
+                return `"${s.replace(/"/g, '""')}"`;
+            };
+            const rows = members.map(m => [
+                m.id, m.name, m.phone, m.plan, m.start_date, m.expiry_date, m.amount_paid, m.due_amount, m.last_reminded || ''
+            ].map(safeCell).join(','));
+
+            const csv = [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sams-gym-backup-${getTodayISO()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("CSV Backup downloaded!");
         }
 
-        // ------------------ UTILS & HELPERS ------------------ //
+        // ------------------ UTILS, SANITIZATION & CRYPTO ------------------ //
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function sanitizePhone(phone) {
+            return String(phone ?? '').replace(/\D/g, '').slice(-10);
+        }
+
+        async function sha256Hex(message) {
+            if (window.crypto && window.crypto.subtle) {
+                const msgBuffer = new TextEncoder().encode(message);
+                const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+                return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+            // Fallback pure-JS SHA-256 for non-secure contexts
+            return sha256Fallback(message);
+        }
+
+        function sha256Fallback(ascii) {
+            function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+            const mathPow = Math.pow, maxWord = mathPow(2, 32), lengthProperty = 'length';
+            let i, j, result = '';
+            const words = [], asciiBitLength = ascii[lengthProperty] * 8;
+            const hash = sha256Fallback.h = sha256Fallback.h || [];
+            const k = sha256Fallback.k = sha256Fallback.k || [];
+            let primeCounter = k[lengthProperty];
+            const isComposite = {};
+            for (let candidate = 2; primeCounter < 64; candidate++) {
+                if (!isComposite[candidate]) {
+                    for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+                    hash[primeCounter] = (mathPow(candidate, .5) * maxWord) | 0;
+                    k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+                }
+            }
+            ascii += '\x80';
+            while (ascii[lengthProperty] % 64 - 56) ascii += '\x00';
+            for (i = 0; i < ascii[lengthProperty]; i++) {
+                j = ascii.charCodeAt(i);
+                if (j >> 8) return '';
+                words[i >> 2] |= j << ((3 - i) % 4) * 8;
+            }
+            words[words[lengthProperty]] = ((asciiBitLength / maxWord) | 0);
+            words[words[lengthProperty]] = (asciiBitLength);
+            for (j = 0; j < words[lengthProperty];) {
+                const w = words.slice(j, j += 16), oldHash = hash.slice(0);
+                for (i = 0; i < 64; i++) {
+                    const w15 = w[i - 15], w2 = w[i - 2];
+                    const a = hash[0], e = hash[4];
+                    const temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+                        + ((e & hash[5]) ^ ((~e) & hash[6])) + k[i]
+                        + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+                    const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+                    hash.unshift((temp1 + temp2) | 0);
+                    hash[4] = (hash[4] + temp1) | 0;
+                    hash.pop();
+                }
+                for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+            }
+            for (i = 0; i < 8; i++) {
+                for (j = 3; j + 1; j--) {
+                    const b = (hash[i] >> (j * 8)) & 255;
+                    result += ((b < 16) ? 0 : '') + b.toString(16);
+                }
+            }
+            return result;
+        }
+
         function getTodayISO() {
             const d = new Date();
             const y = d.getFullYear();
@@ -1245,6 +1521,7 @@
         }
 
         function getDaysDiff(targetDateStr, baseDateStr = getTodayISO()) {
+            if (!targetDateStr || !String(targetDateStr).includes('-')) return -999;
             const [y1, m1, d1] = targetDateStr.split('-').map(Number);
             const [y2, m2, d2] = baseDateStr.split('-').map(Number);
             const t1 = Date.UTC(y1, m1 - 1, d1);
@@ -1280,7 +1557,7 @@
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
             toast.className = "bg-slate-900 border border-neon/40 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold pointer-events-auto transform translate-y-2 opacity-0 transition-all duration-300";
-            toast.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4 text-neon"></i><span>${msg}</span>`;
+            toast.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4 text-neon"></i><span>${escapeHtml(msg)}</span>`;
             
             container.appendChild(toast);
             lucide.createIcons();
