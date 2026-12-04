@@ -742,6 +742,9 @@
             showIntroPage();
             restoreSessionIfValid();
 
+            // Pre-warm Google Apps Script container in background so PIN login is faster
+            fetch(CLOUD_URL, { method: 'GET' }).catch(() => {});
+
             // Auto-open Gate Check-In if scanned from QR (?checkin=1 or #checkin)
             const params = new URLSearchParams(window.location.search);
             if (params.get('checkin') === '1' || window.location.hash === '#checkin') {
@@ -924,6 +927,7 @@
             if (isOwnerUnlocked && sessionToken) {
                 document.getElementById('intro-view').classList.add('hidden');
                 document.getElementById('owner-dashboard-view').classList.remove('hidden');
+                renderDashboard();
                 syncMembersFromCloud(false);
                 return;
             }
@@ -1457,35 +1461,38 @@
             else if (plan.includes('12M')) months = 12;
 
             const expiryDate = addMonthsSafe(startDate, months);
-            const submitBtn = e.target.querySelector('button[type="submit"]');
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Saving...';
+            const prevMembers = members.map(item => ({ ...item }));
+            const payload = editId
+                ? {
+                    action: 'update',
+                    member: { id: editId, name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due }
+                }
+                : {
+                    action: 'add',
+                    member: { id: 'm_' + Date.now(), name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due, last_reminded: null }
+                };
+
+            // Instant optimistic UI update (0ms wait)
+            if (editId) {
+                const idx = members.findIndex(item => item.id === editId);
+                if (idx !== -1) members[idx] = { ...members[idx], ...payload.member };
+            } else {
+                members.unshift(payload.member);
             }
+            renderDashboard();
+            closeModal('modal-member-form');
+            showToast(`Saved ${name}`);
 
             try {
-                const payload = editId
-                    ? {
-                        action: 'update',
-                        member: { id: editId, name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due }
-                    }
-                    : {
-                        action: 'add',
-                        member: { name, phone, plan, start_date: startDate, expiry_date: expiryDate, amount_paid: paid, due_amount: due }
-                    };
-
                 const res = await apiRequest(payload);
-                members = Array.isArray(res.members) ? res.members : members;
-                renderDashboard();
-                closeModal('modal-member-form');
-                showToast(`Saved ${name} to Google Sheets`);
-            } catch (err) {
-                showToast(err.message || 'Failed to save member to Google Sheets');
-            } finally {
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Save Member';
+                if (Array.isArray(res.members)) {
+                    members = res.members;
+                    renderDashboard();
                 }
+            } catch (err) {
+                members = prevMembers;
+                renderDashboard();
+                showToast(err.message || 'Failed to sync member to Google Sheets');
             }
         }
 
@@ -1513,12 +1520,14 @@
             const todayStr = getTodayISO();
             const baseDate = m.expiry_date > todayStr ? m.expiry_date : todayStr;
             const newExpiry = addMonthsSafe(baseDate, months);
+            const prevMembers = members.map(item => ({ ...item }));
 
-            const submitBtn = e.target.querySelector('button[type="submit"]');
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Updating...';
-            }
+            // Instant optimistic UI update
+            m.expiry_date = newExpiry;
+            m.amount_paid = Number(m.amount_paid || 0) + feePaid;
+            renderDashboard();
+            closeModal('modal-renew-mem');
+            showToast(`Renewed ${m.name} until ${formatDateDisplay(newExpiry)}`);
 
             try {
                 const res = await apiRequest({
@@ -1527,30 +1536,38 @@
                     expiry_date: newExpiry,
                     fee_paid: feePaid
                 });
-                members = Array.isArray(res.members) ? res.members : members;
-                renderDashboard();
-                closeModal('modal-renew-mem');
-                showToast(`Renewed ${m.name} until ${formatDateDisplay(newExpiry)}`);
-            } catch (err) {
-                showToast(err.message || 'Failed to renew membership');
-            } finally {
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Log Renewal';
+                if (Array.isArray(res.members)) {
+                    members = res.members;
+                    renderDashboard();
                 }
+            } catch (err) {
+                members = prevMembers;
+                renderDashboard();
+                showToast(err.message || 'Failed to sync renewal');
             }
         }
 
         async function clearMemberDue(memId) {
             const m = members.find(item => item.id === memId);
             if (!m) return;
+            const prevMembers = members.map(item => ({ ...item }));
+
+            // Instant optimistic UI update
+            m.amount_paid = Number(m.amount_paid || 0) + Number(m.due_amount || 0);
+            m.due_amount = 0;
+            renderDashboard();
+            showToast(`Cleared dues for ${m.name}`);
+
             try {
                 const res = await apiRequest({ action: 'clear_due', id: memId });
-                members = Array.isArray(res.members) ? res.members : members;
-                renderDashboard();
-                showToast(`Cleared dues for ${m.name}`);
+                if (Array.isArray(res.members)) {
+                    members = res.members;
+                    renderDashboard();
+                }
             } catch (err) {
-                showToast(err.message || 'Failed to clear due');
+                members = prevMembers;
+                renderDashboard();
+                showToast(err.message || 'Failed to sync due clearing');
             }
         }
 
@@ -1566,15 +1583,25 @@
         async function executeDeleteMember() {
             if (!memberToDeleteId) return;
             const targetId = memberToDeleteId;
+            const prevMembers = members.map(item => ({ ...item }));
+
+            // Instant optimistic UI update
+            members = members.filter(m => m.id !== targetId);
+            memberToDeleteId = null;
+            renderDashboard();
+            closeModal('modal-confirm-delete');
+            showToast("Member deleted");
+
             try {
                 const res = await apiRequest({ action: 'delete', id: targetId });
-                members = Array.isArray(res.members) ? res.members : members.filter(m => m.id !== targetId);
-                memberToDeleteId = null;
-                renderDashboard();
-                closeModal('modal-confirm-delete');
-                showToast("Member deleted from Google Sheets");
+                if (Array.isArray(res.members)) {
+                    members = res.members;
+                    renderDashboard();
+                }
             } catch (err) {
-                showToast(err.message || 'Failed to delete member');
+                members = prevMembers;
+                renderDashboard();
+                showToast(err.message || 'Failed to delete member from Google Sheets');
             }
         }
 
